@@ -1,0 +1,10 @@
+addkeysection "Operation Crucifix" CrucifixKeys
+addmenukey "Sprint (double-tap: dash)" +user1
+addmenukey "Lean left" +user2
+addmenukey "Lean right" +user3
+addmenukey "Melee" "netevent cx_melee"
+addmenukey "Wrist shotgun" "netevent cx_wrist"
+addmenukey "Throw grenade (with Sprint: change type)" "netevent cx_grenade"
+addmenukey "Next grenade type" "netevent cx_nextgrenade"
+addmenukey "Grappling hook" "netevent cx_grapple"
+defaultbind t "netevent cx_grapple"

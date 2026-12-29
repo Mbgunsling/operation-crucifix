@@ -1,0 +1,10 @@
+IWAD
+{
+	Name = "Operation Crucifix"
+	Autoname = "crucifix"
+	Game = "Doom"
+	Config = "Crucifix"
+	Mapinfo = "mapinfo/mindefaults.txt"
+	MustContain = "CXIWAD"
+	BannerColors = "d8d8d8", "1c2430"
+}

@@ -1,0 +1,43 @@
+// Operation Crucifix menus. The title picture carries the name; the menus use
+// the game's own lettering.
+
+DefaultListMenu
+{
+	Size 640, 400
+	Font "cxbig", "Untranslated", "Gold"
+	Selector "CXARROW", -20, 10
+	LineSpacing 34
+}
+
+ListMenu "MainMenu"
+{
+	Position 256, 216
+	TextItem "NEW GAME", "n", "PlayerclassMenu"
+	TextItem "OPTIONS", "o", "OptionsMenu"
+	TextItem "LOAD", "l", "LoadGameMenu"
+	TextItem "SAVE", "s", "SaveGameMenu"
+	TextItem "QUIT", "q", "QuitMenu"
+}
+
+ListMenu "MainMenuTextOnly"
+{
+	Position 256, 216
+	TextItem "NEW GAME", "n", "PlayerclassMenu"
+	TextItem "OPTIONS", "o", "OptionsMenu"
+	TextItem "LOAD", "l", "LoadGameMenu"
+	TextItem "SAVE", "s", "SaveGameMenu"
+	TextItem "QUIT", "q", "QuitMenu"
+}
+
+ListMenu "EpisodeMenu"
+{
+	NetgameMessage "$NEWGAME"
+	Position 256, 216
+	// items are filled in from mapinfo
+}
+
+ListMenu "SkillMenu"
+{
+	Position 256, 216
+	// items are filled in from mapinfo
+}

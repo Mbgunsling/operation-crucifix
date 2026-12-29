@@ -1,0 +1,150 @@
+gameinfo
+{
+	playerclasses = "CxPathfinder"
+	statusbarclass = "CxStatusBar"
+	addeventhandlers = "CxInput"
+	// The marine always runs; Shift is the dash, not a run key.
+	// One base speed (Doom's walk). Sprinting is done by the player class,
+	// so the engine's own run setting cannot change it.
+	skyflatname = "F_SKY1"
+	titlepage = "TITLEPIC"
+	creditpage = "TITLEPIC"
+	infopage = "TITLEPIC"
+	borderflat = "CXCONF"
+	dimcolor = "00 00 00"
+	dimamount = 0.45
+	pickupcolor = "00 00 00"
+	normforwardmove = 0x19, 0x19
+	normsidemove = 0x18, 0x18
+}
+
+clearskills
+skill normal
+{
+	Name = "Normal"
+	SpawnFilter = 3
+	DefaultSkill
+}
+
+clearepisodes
+episode E1M1
+{
+	name = "THE LANDING"
+	noskillmenu
+}
+
+episode E1M2
+{
+	name = "THE RELAY"
+	noskillmenu
+}
+
+episode E1M3
+{
+	name = "THE DISH"
+	noskillmenu
+}
+
+episode TEST01
+{
+	name = "RANGE: MOVEMENT"
+	noskillmenu
+}
+
+episode TEST02
+{
+	name = "RANGE: SOLDIERS"
+	noskillmenu
+}
+
+map E1M1 "The Landing"
+{
+	levelnum = 10
+	next = "E1M2"
+	sky1 = "CXSKY", 0
+	nointermission
+	EventHandlers = "CxMissionE1M1"
+}
+
+map E1M2 "The Relay"
+{
+	levelnum = 11
+	next = "E1M3"
+	sky1 = "CXSKY", 0
+	nointermission
+	EventHandlers = "CxMissionE1M2"
+}
+
+map E1M3 "The Dish"
+{
+	levelnum = 12
+	next = "EndTitle"
+	sky1 = "CXSKY", 0
+	nointermission
+	EventHandlers = "CxMissionE1M3"
+}
+
+map TEST02 "Soldier test room"
+{
+	levelnum = 2
+	next = "TEST02"
+}
+
+map TEST01 "Movement test room"
+{
+	levelnum = 1
+	next = "TEST01"
+}
+
+DoomEdNums
+{
+	20001 = CxTarget
+	20002 = CxTestSwitch
+	20040 = CxMedkit
+	20041 = CxPlate
+	20100 = CxCoverPoint
+	20106 = CxTrooper
+	20101 = CxRaider
+	20102 = CxBreacher
+	20103 = CxMarksman
+	20104 = CxGunner
+	20105 = CxHeavy
+	20021 = CxHMAW
+	20022 = CxMGL
+	20023 = CxAMR
+	20024 = CxPPC
+	20016 = CxRound28
+	20017 = CxMagAMR
+	20018 = CxCellPPC
+	20015 = CxRocketRound
+	20230 = CxChargePoint
+	20150 = CxMarine
+	20200 = CxMark
+	20210 = CxTree
+	20211 = CxDropPod
+	20212 = CxCrate
+	20213 = CxLamp
+	20214 = CxConsole
+	20215 = CxAntenna
+	20216 = CxBush
+	20217 = CxFern
+	20218 = CxStump
+	20219 = CxDeadTree
+	20220 = CxBoulder
+	20221 = CxTreeBig
+	9800 = PointLight
+	20010 = CxMagMSP
+	20011 = CxMagMBR
+	20012 = CxShell12
+	20013 = CxDrumMG
+	20014 = CxShell410
+	20020 = CxMG
+	20030 = CxGrenFrag
+	20031 = CxGrenConc
+	20032 = CxGrenFlash
+	20033 = CxGrenSmoke
+	20034 = CxGrenFlare
+	20035 = CxGrenChaff
+	20036 = CxGrenFoam
+	20037 = CxGrenPlasma
+}

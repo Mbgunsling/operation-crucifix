@@ -1,0 +1,23 @@
+/* Default keys for Operation Crucifix */
+
+w +forward
+s +back
+a +moveleft
+d +moveright
+
+space +jump
+ctrl +crouch
+v +use
+r +reload
+
+shift +user1
+q +user2
+e +user3
+
+c "netevent cx_melee"
+f "netevent cx_wrist"
+g "netevent cx_grenade"
+t "netevent cx_grapple"
+
+mouse2 +altattack
+mouse3 +zoom

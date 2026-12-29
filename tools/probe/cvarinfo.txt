@@ -1,0 +1,2 @@
+server int cx_probe_mode = 0;
+nosave int cx_probe_died = 0;

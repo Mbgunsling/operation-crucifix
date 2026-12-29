@@ -1,0 +1,6 @@
+/build/
+/engine/
+/dist/
+tools/engine_path.txt
+__pycache__/
+/web/

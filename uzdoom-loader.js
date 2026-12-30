@@ -175,7 +175,7 @@
   // on the host at the expected volume path. Names are lowercased for
   // case-insensitive matching against URL params.
   const SIDELOADED_IWADS = {
-    'crucifix.ipk3': 'crucifix.ipk3',
+    'crucifix-db915899.ipk3': 'crucifix-db915899.ipk3',
     'doom.wad':  '/private/doom.wad',
     'doom2.wad': '/private/doom2.wad',
   };

@@ -231,7 +231,7 @@ def write_art(game):
 
     # heads-up display
     pieces = {
-        "CXCROSS": art.small("cross"), "CXHPL": art.plate(204, 40), "CXHPR": art.plate(248, 66),
+        "CXCROSS": art.small("cross"), "CXSCOPE": art.scope(), "CXHPL": art.plate(204, 40), "CXHPR": art.plate(248, 66),
         "CXHOB": art.plate(250, 30, 6, edge=False), "CXMED": art.med_icon(), "CXSEG1": art.segment(True),
         "CXSEG2": art.segment(True, (220, 70, 50)), "CXSEG3": art.segment(True, (150, 170, 186)),
         "CXARM": art.armour_icon(), "CXSEG0": art.segment(False),

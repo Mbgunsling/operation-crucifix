@@ -558,6 +558,11 @@ class CxProbe : EventHandler
 			NewGuns(p);
 			return;
 		}
+		if (CVar.FindCVar("cx_probe_mode").GetInt() == 3)
+		{
+			Blast(p);
+			return;
+		}
 		if (t == 20)
 		{
 			tgt = Actor.Spawn("CxTarget", p.Pos + (Actor.AngleToVector(p.Angle, 160), 0));
@@ -622,5 +627,41 @@ class CxProbe : EventHandler
 		{
 			Console.Printf("PROBE done");
 		}
+	}
+
+	// A rocket and a 28 mm round fired at a soldier 300 units ahead, and a lean check.
+	Actor victim;
+	void Blast(Actor p)
+	{
+		if (t == 20 || t == 90)
+		{
+			victim = Actor.Spawn("CxTrooper", p.Pos + (Actor.AngleToVector(p.Angle, 300), 0));
+			p.A_SetPitch(0);
+			let m = p.SpawnPlayerMissile(t == 20 ? "CxRocket" : "CxRound28Flat", noautoaim: true);
+			Console.Printf("PROBE fired %s at z=%d eye=%d, victim hp=%d", m.GetClassName(), int(m.Pos.Z - p.Pos.Z), int(p.player.viewz - p.Pos.Z), victim.health);
+		}
+		if (t == 60 || t == 130)
+		{
+			Console.Printf("PROBE after blast victim hp=%d", victim ? victim.health : -999);
+			if (victim) { victim.Destroy(); }
+		}
+		if (t == 140 || t == 180)
+		{
+			p.A_SetPitch(t == 140 ? 0 : 10); p.SetOrigin((p.Pos.X, p.Pos.Y, p.Pos.Z), false); p.A_SetAngle(t == 140 ? 0 : 180);
+			p.GiveInventory("CxHMAW", 1); p.GiveInventory("CxMGL", 1);
+			let w = Weapon(p.FindInventory(t == 140 ? "CxHMAW" : "CxMGL"));
+			players[0].ReadyWeapon = w; players[0].PendingWeapon = WP_NOCHANGE;
+			players[0].SetPSprite(PSP_WEAPON, w.FindState("Fire"));
+		}
+		if ((t > 140 && t < 152) || (t > 180 && t < 192))
+		{
+			let it = ThinkerIterator.Create("CxRocket");
+			Actor m;
+			while (m = Actor(it.Next()))
+			{
+				Console.Printf("PROBE in flight %s vel=%.1f,%.1f,%.1f rise=%.1f deg, player pitch=%.1f", m.GetClassName(), m.Vel.X, m.Vel.Y, m.Vel.Z, atan2(m.Vel.Z, m.Vel.XY.Length()), p.Pitch);
+			}
+		}
+		if (t == 200) { Console.Printf("PROBE done"); }
 	}
 }

@@ -262,6 +262,27 @@ class CxSmokePuff : Actor
 	}
 }
 
+// The thin wisp behind a rocket or a launched grenade: small and gone in a third of a second.
+class CxTrailPuff : Actor
+{
+	Default
+	{
+		+NOGRAVITY
+		+NOBLOCKMAP
+		+NOINTERACTION
+		RenderStyle "Translucent";
+		Alpha 0.45;
+		Scale 0.22;
+	}
+
+	States
+	{
+	Spawn:
+		CXSM A 2 A_FadeOut(0.08);
+		Loop;
+	}
+}
+
 class CxShotFlare : CxGrenade
 {
 	const BURN_TICS = 1050;

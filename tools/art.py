@@ -1074,3 +1074,32 @@ def glyphs(size, colour=(240, 235, 223)):
         d.text((0, 0), ch, font=f, fill=colour + (255,))
         out[code] = im
     return out
+
+
+def scope(n=800):
+    """The AMR's sight picture: black tube, round clear view, fine cross with range ticks."""
+    from PIL import Image, ImageDraw, ImageFilter
+    ss = 2
+    N = n * ss
+    c = N // 2
+    r = int(N * 0.47)
+    mask = Image.new("L", (N, N), 255)
+    ImageDraw.Draw(mask).ellipse((c - r, c - r, c + r, c + r), fill=0)
+    mask = mask.filter(ImageFilter.GaussianBlur(N * 0.012))       # soft shadow at the rim
+    lines = Image.new("L", (N, N), 0)
+    d = ImageDraw.Draw(lines)
+    thin, thick, gap = ss * 1, ss * 5, int(N * 0.012)
+    d.line((c - r, c, c - gap, c), fill=255, width=thin); d.line((c + gap, c, c + r, c), fill=255, width=thin)
+    d.line((c, c - r, c, c - gap), fill=255, width=thin); d.line((c, c + gap, c, c + r), fill=255, width=thin)
+    post = int(r * 0.45)
+    d.line((c - r, c, c - post, c), fill=255, width=thick); d.line((c + post, c, c + r, c), fill=255, width=thick)
+    d.line((c, c + post, c, c + r), fill=255, width=thick)
+    for i in range(1, 6):                                        # hold-over ticks below centre
+        y = c + i * int(r * 0.075)
+        w = int(r * (0.05 if i % 2 else 0.03))
+        d.line((c - w, y, c + w, y), fill=255, width=thin)
+    d.ellipse((c - ss * 2, c - ss * 2, c + ss * 2, c + ss * 2), fill=255)
+    alpha = Image.composite(Image.new("L", (N, N), 255), mask, lines)
+    im = Image.new("RGBA", (N, N), (0, 0, 0, 255))
+    im.putalpha(alpha)
+    return im.resize((n, n), Image.LANCZOS)

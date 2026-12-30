@@ -61,6 +61,7 @@ class CxPathfinder : PlayerPawn
 
 	double leanNow;
 	double leanReach;
+	double leanSide;		// how far the eye is to the right of the body, for aiming
 	int groundTics;
 
 	// Firing feel. The view kicks up, recovers most of the way, rolls a touch and punches out.
@@ -194,6 +195,7 @@ class CxPathfinder : PlayerPawn
 		Health 100;
 		Radius 16;
 		Height 56;
+		Player.AttackZOffset 13;	// shots leave from the eye (view height 41), so they land on the crosshair
 		MaxStepHeight 32;     // over logs, roots and the lips of sloped ground
 		Mass 100;
 		PainChance 255;
@@ -433,6 +435,7 @@ class CxPathfinder : PlayerPawn
 		}
 		leanReach += clamp(reach - leanReach, -3.0, 3.0);		// a wall coming and going eases, never snaps
 		double offset = leanNow >= 0 ? leanReach : -leanReach;
+		leanSide = offset;
 		SetViewPos((0, -offset, 0));	// our own trace above keeps it out of walls
 		A_SetViewRoll(leanNow * LEAN_ROLL + wallRoll + kickRoll, SPF_INTERPOLATE);
 	}
@@ -677,7 +680,7 @@ class CxPathfinder : PlayerPawn
 			A_StartSound("cx/empty", CHAN_6);
 			return;
 		}
-		let thrown = SpawnPlayerMissile(CxGrenadeShot(grenadeType));
+		let thrown = SpawnPlayerMissile(CxGrenadeShot(grenadeType), 1e37, leanSide * sin(Angle), -leanSide * cos(Angle));
 		if (thrown != null)
 		{
 			thrown.Vel.Z += 4;
@@ -781,7 +784,7 @@ class CxPathfinder : PlayerPawn
 		for (int i = 0; i < WRIST_PELLETS; i++)
 		{
 			LineAttack(Angle + frandom(-4, 4), 2048, Pitch + frandom(-3, 3), WRIST_DAMAGE,
-				'Hitscan', "CxPuff");
+				'Hitscan', "CxPuff", 0, null, 0, 0, leanSide);
 		}
 		A_AlertMonsters();
 	}

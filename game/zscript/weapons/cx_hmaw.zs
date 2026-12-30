@@ -24,13 +24,17 @@ class CxRocket : Actor
 	States
 	{
 	Spawn:
-		CXRK A 1 Bright A_SpawnItemEx("CxSmokePuff", -10, 0, 0, 0, 0, 0.3);
+		CXRK A 1 Bright A_SpawnItemEx("CxTrailPuff", -10, 0, 0, 0, 0, 0.3);
 		Loop;
 	Death:
 		CXEX A 0 A_StartSound("cx/boom", CHAN_BODY);
 		CXEX A 0 A_AlertMonsters();
-		CXEX A 5 Bright A_Explode(BLAST_DAMAGE, BLAST_RADIUS);
-		CXEX A 5 Bright A_SetRenderStyle(0.5, STYLE_Translucent);
+		CXEX A 0 { bNoGravity = true; A_Stop(); }
+		CXEX A 0 A_SetScale(2.2);
+		CXEX A 0 Radius_Quake(4, 12, 0, 12, 0);
+		CXEX A 6 Bright A_Explode(BLAST_DAMAGE, BLAST_RADIUS);
+		CXEX A 5 Bright A_SetRenderStyle(0.6, STYLE_Translucent);
+		CXEX A 5 Bright A_SetRenderStyle(0.3, STYLE_Translucent);
 		Stop;
 	}
 }
@@ -60,12 +64,12 @@ class CxHMAW : CxWeapon
 
 	action void CxLaunch(class<Actor> round)
 	{
+		CxMissile(round);
 		CxFeel(4.0);
 		invoker.loaded--;
 		A_StartSound("cx/shotgun", CHAN_WEAPON);
 		A_StartSound("cx/hiss", CHAN_AUTO);
 		A_AlertMonsters();
-		SpawnPlayerMissile(round, noautoaim: true);
 	}
 
 	States

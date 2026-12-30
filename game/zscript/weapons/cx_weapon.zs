@@ -53,16 +53,31 @@ class CxWeapon : Weapon
 		}
 	}
 
+	// How far the leaning eye is to the right of the body: shots start there.
+	action double CxSide()
+	{
+		let p = CxPathfinder(self);
+		return p ? p.leanSide : 0;
+	}
+
+	// A missile that leaves from the leaning eye, straight along the crosshair.
+	action Actor CxMissile(class<Actor> type)
+	{
+		double side = CxSide();
+		return SpawnPlayerMissile(type, 1e37, side * sin(Angle), -side * cos(Angle), noautoaim: true);
+	}
+
 	action void CxTrace(double ang, double pit)
 	{
 		FLineTraceData hit;
-		LineTrace(ang, BULLET_RANGE, pit, 0, player.viewz - Pos.Z, data: hit);
+		double side = CxSide();
+		LineTrace(ang, BULLET_RANGE, pit, 0, player.viewz - Pos.Z, 0, side, data: hit);
 		if (hit.Distance < 160)
 		{
 			return;
 		}
 		Vector3 dir = (cos(ang) * cos(pit), sin(ang) * cos(pit), -sin(pit));
-		let t = CxTracer(Spawn("CxTracer", Pos + (0, 0, player.viewz - Pos.Z - 8) + dir * 70, ALLOW_REPLACE));
+		let t = CxTracer(Spawn("CxTracer", Pos + (side * sin(Angle), -side * cos(Angle), player.viewz - Pos.Z - 8) + dir * 70, ALLOW_REPLACE));
 		if (t)
 		{
 			t.vel = dir * CxTracer.SPEED;
@@ -111,7 +126,7 @@ class CxWeapon : Weapon
 			{
 				CxTrace(ang, pit);
 			}
-			LineAttack(ang, BULLET_RANGE, pit, power, 'Hitscan', "CxPuff");
+			LineAttack(ang, BULLET_RANGE, pit, power, 'Hitscan', "CxPuff", 0, null, 0, 0, CxSide());
 		}
 		CxFeel(invoker.kick, true, invoker.throwsCase);
 		if (loud)

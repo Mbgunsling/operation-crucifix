@@ -43,7 +43,20 @@ class CxStatusBar : BaseStatusBar
 			DrawImage(p.briefPic, (0, 0), DI_SCREEN_CENTER | DI_ITEM_CENTER);
 			return;
 		}
-		if (crosshair == 0)        // the engine draws its own when the player has one switched on
+		let amr = CxAMR(CPlayer.ReadyWeapon);
+		if (amr != null && amr.scoped)
+		{
+			// The sight picture: a round view in a black tube, with the reticle.
+			int sw = Screen.GetWidth(), sh = Screen.GetHeight();
+			int x0 = (sw - sh) / 2;
+			Screen.DrawTexture(TexMan.CheckForTexture("CXSCOPE"), false, x0, 0, DTA_DestWidth, sh, DTA_DestHeight, sh);
+			if (x0 > 0)
+			{
+				Screen.Dim(0x000000, 1.0, 0, 0, x0 + 1, sh);
+				Screen.Dim(0x000000, 1.0, x0 + sh - 1, 0, sw - x0 - sh + 1, sh);
+			}
+		}
+		else if (crosshair == 0)        // the engine draws its own when the player has one switched on
 		{
 			DrawImage("CXCROSS", (0, 0), DI_SCREEN_CENTER | DI_ITEM_CENTER);
 		}

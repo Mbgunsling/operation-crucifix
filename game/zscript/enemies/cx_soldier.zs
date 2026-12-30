@@ -1008,6 +1008,25 @@ class CxSoldier : Actor
 
 	// ---- Shooting --------------------------------------------------------
 
+	// Soldiers fire visible rounds that take time to arrive, so moving and cover both work.
+	double roundSpeed;
+	property RoundSpeed: roundSpeed;
+
+	void CxFireRound(Vector3 from, double ang, double tilt, int power, double speed, double reach = 0)
+	{
+		let b = CxEnemyRound(Spawn("CxEnemyRound", from, ALLOW_REPLACE));
+		if (b == null)
+		{
+			return;
+		}
+		b.target = self;
+		b.hitPower = power;
+		b.Angle = ang;
+		b.Pitch = tilt;
+		b.Vel = (cos(ang) * cos(tilt), sin(ang) * cos(tilt), -sin(tilt)) * speed;
+		b.life = reach > 0 ? int(reach / speed) : 140;
+	}
+
 	virtual void CxShoot()
 	{
 		Vector3 aim = lastKnown + (0, 0, 36);
@@ -1016,14 +1035,15 @@ class CxSoldier : Actor
 		{
 			aim = target.Pos + (0, 0, target.Height * 0.6);
 			scatter = shotSpread;
+			// He leads a moving target by half: a steady strafe is hit sometimes, a change of direction is not.
+			aim.XY += target.Vel.XY * ((aim.XY - Pos.XY).Length() / roundSpeed) * 0.5;
 		}
 		Vector3 from = Pos + (0, 0, Height * 0.5 + 8 + MUZZLE_RAISE);
 		Vector2 flat = aim.XY - from.XY;
 		Angle = VectorAngle(flat.X, flat.Y);
 		double tilt = -VectorAngle(flat.Length(), aim.Z - from.Z);
 		A_StartSound("cx/enemyfire", CHAN_WEAPON);
-		LineAttack(Angle + frandom(-scatter, scatter), 8192, tilt + frandom(-scatter, scatter) * 0.6,
-			shotPower, 'Hitscan', "CxPuff", 0, null, MUZZLE_RAISE);
+		CxFireRound(from, Angle + frandom(-scatter, scatter) * 0.6, tilt + frandom(-scatter, scatter) * 0.4, shotPower, roundSpeed);
 		magLeft--;
 		burstLeft--;
 	}
@@ -1080,6 +1100,7 @@ class CxTrooper : CxSoldier
 		PainChance 110;
 		PainSound "cx/stab";
 		DeathSound "cx/stab";
+		CxSoldier.RoundSpeed 62;
 		CxSoldier.BurstSize 3;
 		CxSoldier.ShotPower 4;
 		CxSoldier.ShotSpread 7.5;
@@ -1135,6 +1156,7 @@ class CxGunner : CxTrooper
 		Health 170;
 		Speed 7;
 		PainChance 40;
+		CxSoldier.RoundSpeed 56;
 		CxSoldier.BurstSize 9;
 		CxSoldier.ShotPower 4;
 		CxSoldier.ShotSpread 9.0;
@@ -1171,6 +1193,7 @@ class CxRaider : CxTrooper
 		Health 50;
 		Speed 15;
 		PainChance 90;
+		CxSoldier.RoundSpeed 72;
 		CxSoldier.BurstSize 4;
 		CxSoldier.ShotPower 4;
 		CxSoldier.ShotSpread 5.0;
@@ -1275,7 +1298,7 @@ class CxBreacher : CxTrooper
 		A_StartSound("cx/enemyfire", CHAN_WEAPON, 0, 1.0, ATTN_NORM, 0.7);
 		for (int i = 0; i < 7; i++)
 		{
-			LineAttack(Angle + frandom(-7.5, 7.5), 1400, tilt + frandom(-4, 4), 3, 'Hitscan', "CxPuff", 0, null, MUZZLE_RAISE);
+			CxFireRound(from, Angle + frandom(-7.5, 7.5), tilt + frandom(-4, 4), 3, 44, 1400);
 		}
 		magLeft--;
 		burstLeft--;
@@ -1309,6 +1332,7 @@ class CxMarksman : CxTrooper
 		Health 45;
 		Speed 8;
 		PainChance 140;
+		CxSoldier.RoundSpeed 130;
 		CxSoldier.BurstSize 1;
 		CxSoldier.ShotPower 20;
 		CxSoldier.ShotSpread 1.6;
@@ -1338,6 +1362,74 @@ class CxMarksman : CxTrooper
 
 // The soldiers' own frag grenade: weaker than the marine's, same three-second
 // fuse, so there is time to move.
+// A soldier's bullet in flight.
+class CxEnemyRound : Actor
+{
+	int hitPower;
+	int life;
+
+	Default
+	{
+		Radius 3;
+		Height 4;
+		Projectile;
+		+BRIGHT
+		+FORCEXYBILLBOARD
+		+BLOODSPLATTER
+		RenderStyle "Add";
+		Scale 0.3;
+		Alpha 0.95;
+		DamageFunction (hitPower);
+		DamageType "Hitscan";
+	}
+
+	override void Tick()
+	{
+		Super.Tick();
+		if (--life < 0 && InStateSequence(CurState, SpawnState))
+		{
+			Destroy();
+		}
+	}
+
+	States
+	{
+	Spawn:
+		CXPF A -1;
+		Stop;
+	Death:
+		TNT1 A 0 A_SpawnItemEx("CxPuff");
+		Stop;
+	}
+}
+
+// The heavy's shoulder rocket: slow enough to sidestep, with a small blast.
+class CxHeavyRocket : Actor
+{
+	Default
+	{
+		Radius 6;
+		Height 8;
+		Speed 15;
+		Damage 0;
+		Projectile;
+		DamageType "Blast";
+	}
+
+	States
+	{
+	Spawn:
+		CXRK A 1 Bright A_SpawnItemEx("CxTrailPuff", -10, 0, 0, 0, 0, 0.3);
+		Loop;
+	Death:
+		CXEX A 0 A_StartSound("cx/boom", CHAN_BODY);
+		CXEX A 0 A_SetScale(1.4);
+		CXEX A 6 Bright A_Explode(34, 112);
+		CXEX A 5 Bright A_SetRenderStyle(0.5, STYLE_Translucent);
+		Stop;
+	}
+}
+
 class CxShotEnemyFrag : CxGrenade
 {
 	const BLAST_POWER = 70;
@@ -1422,27 +1514,144 @@ class CxMedkit : Health
 
 // The Merczateer heavy: the mini-boss on the dish. Armour shrugs off most of a
 // bullet; blast gets through. Carries a machine gun and a bag of grenades.
+// The Merczateer heavy (E1M3). Design by Claude (owner, 2026-12-31: "an insanely boring
+// bullet sponge"). He is a pattern to read, not a health bar to drain:
+//   - his gun OVERHEATS after about 45 rounds; while it vents he stands still, steams and
+//     takes double damage. That is the opening.
+//   - every few seconds he plants and fires three slow ROCKETS in a fan: sidestep them.
+//   - below half health he CHARGES when you are close, and the slam throws you back.
+// Bullets do 60% to his plate outside the vent; blast always does full damage.
 class CxHeavy : CxGunner
 {
+	const HEAT_LIMIT = 45;
+	const VENT_TICS = 110;
+	const ROCKET_EVERY = 230;
+	const ROCKET_WINDUP = 28;
+	const CHARGE_EVERY = 300;
+	const CHARGE_RANGE = 560.0;
+	const CHARGE_TICS = 40;
+	const SLAM_REACH = 76.0;
+	const SLAM_DAMAGE = 28;
+
+	int heat;
+	int ventTics;
+	int rocketWait;
+	int rocketWindup;
+	int chargeWait;
+	int chargeTics;
+
 	Default
 	{
-		Health 1100;
+		Health 800;
 		Speed 6;
-		PainChance 6;
+		PainChance 0;
 		Scale 1.25;
-		CxSoldier.BurstSize 14;
-		CxSoldier.ShotPower 5;
+		CxSoldier.BurstSize 15;
+		CxSoldier.ShotPower 4;
 		CxSoldier.ShotSpread 7.0;
 		CxSoldier.MagSize 150;
-		CxSoldier.Grenades 12;
+		CxSoldier.Grenades 0;
+		CxSoldier.RoundSpeed 50;
+	}
+
+	override void PostBeginPlay()
+	{
+		Super.PostBeginPlay();
+		rocketWait = 120;
+		chargeWait = 150;
+	}
+
+	override void CxShoot()
+	{
+		Super.CxShoot();
+		if (++heat >= HEAT_LIMIT)
+		{
+			heat = 0;
+			ventTics = VENT_TICS;
+			A_StartSound("cx/hiss", CHAN_VOICE, 0, 1.0, ATTN_NONE);
+			SetStateLabel("Vent");
+		}
 	}
 
 	override int DamageMobj(Actor inflictor, Actor source, int damage, Name mod, int flags, double angle)
 	{
-		if (mod != 'Blast')
+		if (ventTics > 0)
 		{
-			damage = max(1, damage * 2 / 5);
+			damage *= 2;
+		}
+		else if (mod != 'Blast')
+		{
+			damage = max(1, damage * 3 / 5);
 		}
 		return Super.DamageMobj(inflictor, source, damage, mod, flags, angle);
+	}
+
+	override void Tick()
+	{
+		Super.Tick();
+		if (health <= 0 || !alerted || target == null || isFrozen())
+		{
+			return;
+		}
+		double range = Distance2D(target);
+		if (ventTics > 0)
+		{
+			ventTics--;
+			Vel.XY = (0, 0);
+			if (ventTics % 3 == 0)
+			{
+				A_SpawnItemEx("CxMuzzleSmoke", frandom(-14, 14), frandom(-14, 14), Height * frandom(0.5, 1.0), 0, 0, frandom(1, 2.5));
+			}
+			return;
+		}
+		if (chargeTics > 0)
+		{
+			chargeTics--;
+			A_FaceTarget();
+			VelFromAngle(13, Angle);
+			if (range < SLAM_REACH)
+			{
+				chargeTics = 0;
+				target.DamageMobj(self, self, SLAM_DAMAGE, 'Melee');
+				target.Vel += (cos(Angle), sin(Angle), 0) * 16 + (0, 0, 7);
+				A_StartSound("cx/stab", CHAN_BODY);
+			}
+			return;
+		}
+		if (rocketWindup > 0)
+		{
+			Vel.XY = (0, 0);
+			A_FaceTarget();
+			if (--rocketWindup == 0)
+			{
+				for (int i = -1; i <= 1; i++)
+				{
+					let r = SpawnMissileAngleZ(Pos.Z + Height * 0.8, "CxHeavyRocket", Angle + i * 11, 0);
+					if (r) { r.Vel.Z = (target.Pos.Z + 28 - r.Pos.Z) / max(1.0, range / r.Speed); }
+				}
+				A_StartSound("cx/shotgun", CHAN_BODY, 0, 1.0, ATTN_NONE, 0.7);
+			}
+			return;
+		}
+		if (--rocketWait <= 0 && range > 220 && CheckSight(target))
+		{
+			rocketWait = ROCKET_EVERY;
+			rocketWindup = ROCKET_WINDUP;
+			A_StartSound("cx/reload", CHAN_VOICE, 0, 1.0, ATTN_NONE);
+			return;
+		}
+		if (--chargeWait <= 0 && health < SpawnHealth() / 2 && range < CHARGE_RANGE && range > SLAM_REACH && CheckSight(target))
+		{
+			chargeWait = CHARGE_EVERY;
+			chargeTics = CHARGE_TICS;
+			A_StartSound("cx/hiss", CHAN_VOICE, 0, 1.0, ATTN_NONE, 1.4);
+		}
+	}
+
+	States
+	{
+	Vent:
+		CXGN B 4 A_JumpIf(ventTics <= 0, "See");
+		Loop;
 	}
 }

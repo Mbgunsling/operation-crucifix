@@ -34,8 +34,11 @@ class CxRound28Shot : CxRocket
 	Death:
 		CXEX A 0 A_StartSound("cx/boom", CHAN_BODY);
 		CXEX A 0 A_AlertMonsters();
-		CXEX A 5 Bright A_Explode(130, 160);
-		CXEX A 5 Bright A_SetRenderStyle(0.5, STYLE_Translucent);
+		CXEX A 0 { bNoGravity = true; A_Stop(); }
+		CXEX A 0 A_SetScale(1.5);
+		CXEX A 6 Bright A_Explode(130, 160);
+		CXEX A 5 Bright A_SetRenderStyle(0.6, STYLE_Translucent);
+		CXEX A 4 Bright A_SetRenderStyle(0.3, STYLE_Translucent);
 		Stop;
 	}
 }
@@ -65,11 +68,11 @@ class CxMGL : CxWeapon
 
 	action void CxThump(class<Actor> round)
 	{
+		CxMissile(round);
 		CxFeel(2.2);
 		invoker.loaded--;
 		A_StartSound("cx/shotgun", CHAN_WEAPON);
 		A_AlertMonsters();
-		SpawnPlayerMissile(round, noautoaim: true);
 	}
 
 	States
@@ -147,7 +150,10 @@ class CxAMR : CxWeapon
 	action void CxScope(bool on)
 	{
 		invoker.scoped = on;
-		A_ZoomFactor(on ? 3.0 : 1.0);
+		A_ZoomFactor(on ? 4.0 : 1.0);
+		// Through the scope the rifle itself is out of view; the HUD draws the sight picture.
+		A_OverlayFlags(PSP_WEAPON, PSPF_ALPHA | PSPF_FORCEALPHA, on);
+		A_OverlayAlpha(PSP_WEAPON, on ? 0.0 : 1.0);
 	}
 
 	States
@@ -261,11 +267,11 @@ class CxPPC : CxWeapon
 
 	action void CxBolt(class<Actor> bolt, int cost)
 	{
+		CxMissile(bolt);
 		CxFeel(cost > 1 ? 3.0 : 0.5, false, false, 0x40E0FF);
 		invoker.loaded -= cost;
 		A_StartSound("cx/hiss", CHAN_WEAPON);
 		A_AlertMonsters();
-		SpawnPlayerMissile(bolt, noautoaim: true);
 	}
 
 	States

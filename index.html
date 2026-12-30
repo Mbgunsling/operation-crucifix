@@ -3,7 +3,7 @@
 (function () {
   var q = new URLSearchParams(location.search);
   document.documentElement.setAttribute("data-isolated", String(window.crossOriginIsolated));
-  if (q.get("iwad") !== "crucifix-db915899.ipk3") { q.set("iwad", "crucifix-db915899.ipk3"); q.set("nomelt", "1"); location.replace(location.pathname + "?" + q); return; }
+  if (q.get("iwad") !== "crucifix-ffeff6fb.ipk3") { q.set("iwad", "crucifix-ffeff6fb.ipk3"); q.set("nomelt", "1"); location.replace(location.pathname + "?" + q); return; }
   if (!window.crossOriginIsolated && "serviceWorker" in navigator) {
     navigator.serviceWorker.register("coi.js").then(function (reg) {
       if (!navigator.serviceWorker.controller || reg.installing || reg.waiting) {

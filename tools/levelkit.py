@@ -19,6 +19,7 @@ class Level:
         self.things = []
         self.controls = []
         self.next_tag = 1
+        self.split = {}            # cell -> (south-west sector, north-east sector), cut top-left to bottom-right
         self.soft_wall = None      # wall texture whose jutting corners are cut to slants
 
     def sector(self, floor=0, ceil=768, light=128, ftex="CXFLOOR", ctex=SKY,
@@ -54,6 +55,7 @@ class Level:
         (x1, y1, x2, y2, front, back). The front sector is on the right."""
         edges = []
         cells = self.cells
+        split = self.split
         xs = [c[0] for c in cells]
         ys = [c[1] for c in cells]
         for cx in range(min(xs) - 1, max(xs) + 2):
@@ -62,12 +64,26 @@ class Level:
                 east = cells.get((cx + 1, cy))
                 north = cells.get((cx, cy + 1))
                 x, y = (cx + 1) * CELL, (cy + 1) * CELL
-                if here != east:
+                cut = split.get((cx, cy))
+                if cut:
+                    # The diagonal itself. Heading south-east, the south-west half is on the right.
+                    edges.append((x - CELL, y, x, y - CELL, cut[0], cut[1]))
+                # A cut cell shows its north-east half to the east and north, its south-west half to the west and south.
+                here_e = here_n = here
+                if cut:
+                    here_e = here_n = cut[1]
+                if (cx + 1, cy) in split:
+                    east = split[cx + 1, cy][0]
+                if (cx, cy + 1) in split:
+                    north = split[cx, cy + 1][0]
+                if here_e != east:
+                    here = here_e
                     # Vertical edge. Heading north, the east cell is on the right.
                     if east is not None:
                         edges.append((x, y - CELL, x, y, east, here))
                     else:
                         edges.append((x, y, x, y - CELL, here, None))
+                here = here_n
                 if here != north:
                     # Horizontal edge. Heading east, the south cell is on the right.
                     if here is not None:
@@ -190,7 +206,7 @@ class Level:
             f'heightfloor = {d["floor"]}; heightceiling = {d["ceil"]}; texturefloor = "{d["ftex"]}"; '
             f'textureceiling = "{d["ctex"]}"; lightlevel = {d["light"]};'
             + (f' id = {d["tag"]};' if d["tag"] else "")
-            + ("".join(f" floorplane_{n} = {v:.6f};" for n, v in zip("abcd", d["plane"])) if d.get("plane") else "")
+            + ("".join(f" floorplane_{n} = {v:.10f};" for n, v in zip("abcd", d["plane"])) if d.get("plane") else "")
             for d in s
         ]
         # One small closed room far outside the map for every slab.

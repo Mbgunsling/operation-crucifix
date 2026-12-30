@@ -41,9 +41,17 @@ G = 32      # one grid cell
 START = (576, 576)
 
 
+TERRAIN_BLOCK = 8    # size of one ground square (two triangles), in 32-unit cells
+HILL_SCALE = 1.0
+ROLL = 1.0          # strength of the gentle roll between the hills
+TREES = 800          # most trees, stumps and boulders to scatter
+FERNS = 1500        # most low brush to scatter
+CUT_CORNERS = True
+
+
 def build():
     L = Level()
-    L.soft_wall = "CXTREES"
+    L.soft_wall = "CXTREES" if CUT_CORNERS else None
     C = L.cells
     rng = random.Random(11)
     woods = dict(wall="CXTREES")
@@ -251,36 +259,68 @@ def build():
              (120, 44, 50), (142, 28, 60), (134, 54, 56), (128, 76, 28), (40, 110, 60), (120, 12, 72)]
 
     def ground(x, y):                                   # x, y in grid cells; height in map units
-        h = 14 * math.sin(x / 11.0 + 1) * math.cos(y / 13.0) + 11 * math.sin((x + y) / 18.0)
+        h = ROLL * (14 * math.sin(x / 11.0 + 1) * math.cos(y / 13.0) + 11 * math.sin((x + y) / 18.0))
         h += sum(top * math.exp(-((x - hx) ** 2 + (y - hy) ** 2) / 420.0) for hx, hy, top in HILLS)
         fade = min(1.0, max(0.0, (160 - x) / 30.0))     # level ground before the post
-        return h * fade * fade * (3 - 2 * fade)
+        return h * fade * fade * (3 - 2 * fade) * HILL_SCALE
 
-    TILE = 2                                            # cells
+    # The ground is one continuous mesh: heights are taken on a grid of
+    # TERRAIN_BLOCK cells, every grid square is cut corner to corner into two
+    # triangles, and each triangle is one flat tilted piece through its three
+    # corner heights. Neighbouring pieces share their edge heights exactly, so
+    # there are no steps between them and the engine has no seams to draw.
+    # (The browser engine pays for every piece and every seam; see docs/WEB.md.)
+    N = TERRAIN_BLOCK
+    span = N * levelkit.CELL
+    node = {}
+
+    def height(i, j):
+        if (i, j) not in node:
+            node[i, j] = ground(i * N, j * N)
+        return node[i, j]
+
+    def eligible(cell):
+        d = L.sectors[C[cell]]
+        return cell[0] < 160 and not d["tag"] and d["floor"] < 300
+
     raised = {}
-    for cell in list(C):
+
+    def piece(sec, bx, by, upper):
+        key = (sec, bx, by, upper)
+        if key not in raised:
+            h00, h10, h01, h11 = height(bx, by), height(bx + 1, by), height(bx, by + 1), height(bx + 1, by + 1)
+            if upper:       # the north-east triangle: corners (1,1), (1,0), (0,1)
+                z0, gx, gy, X0, Y0 = h11, (h11 - h01) / span, (h11 - h10) / span, (bx + 1) * span, (by + 1) * span
+                mid = (h11 + h10 + h01) / 3.0
+            else:           # the south-west triangle: corners (0,0), (1,0), (0,1)
+                z0, gx, gy, X0, Y0 = h00, (h10 - h00) / span, (h01 - h00) / span, bx * span, by * span
+                mid = (h00 + h10 + h01) / 3.0
+            if max(abs(h) for h in (h00, h10, h01, h11)) < 0.05:
+                raised[key] = sec
+            else:
+                d = L.sectors[sec]
+                # z = base + z0 + gx (X - X0) + gy (Y - Y0), as a x + b y + c z + d = 0 with c > 0
+                L.sectors.append(dict(d, floor=d["floor"] + int(round(mid)),
+                                      plane=(-gx, -gy, 1.0, -(d["floor"] + z0 - gx * X0 - gy * Y0))))
+                raised[key] = len(L.sectors) - 1
+                if sec in GREEN:
+                    GREEN.add(raised[key])
+        return raised[key]
+
+    for cell in [c for c in C if eligible(c)]:
         x, y = cell
         sec = C[cell]
-        d = L.sectors[sec]
-        if x >= 160 or d["tag"] or d["floor"] >= 300:
+        bx, by = x // N, y // N
+        along = (x - bx * N) + (y - by * N)
+        if along != N - 1:
+            C[cell] = piece(sec, bx, by, along >= N)
             continue
-        tile = (x // TILE, y // TILE)
-        if (sec, tile) not in raised:
-            cx, cy = (tile[0] + 0.5) * TILE, (tile[1] + 0.5) * TILE
-            z0 = ground(cx, cy)
-            gx = (ground(cx + 0.5, cy) - ground(cx - 0.5, cy)) / levelkit.CELL
-            gy = (ground(cx, cy + 0.5) - ground(cx, cy - 0.5)) / levelkit.CELL
-            if abs(z0) < 0.5 and abs(gx) + abs(gy) < 0.002:
-                raised[sec, tile] = sec
-            else:
-                # z = base + z0 + gx (X - X0) + gy (Y - Y0), as a x + b y + c z + d = 0 with c > 0
-                X0, Y0 = cx * levelkit.CELL, cy * levelkit.CELL
-                L.sectors.append(dict(d, floor=d["floor"] + int(round(z0)),
-                                      plane=(-gx, -gy, 1.0, -(d["floor"] + z0 - gx * X0 - gy * Y0))))
-                raised[sec, tile] = len(L.sectors) - 1
-                if sec in GREEN:
-                    GREEN.add(raised[sec, tile])
-        C[cell] = raised[sec, tile]
+        # This cell lies on the square's diagonal. Cut it in two where it is safely
+        # inside open ground; at the forest edge keep it whole on the lower triangle.
+        lower, upper = piece(sec, bx, by, False), piece(sec, bx, by, True)
+        C[cell] = lower
+        if lower != upper and all(C.get((x + i, y + j)) is not None for i in (-1, 0, 1) for j in (-1, 0, 1)):
+            L.split[cell] = (lower, upper)
 
     # ---- 4. The listening post ---------------------------------------------
     yard_look = dict(light=184, wall="CXCONC")
@@ -618,12 +658,12 @@ def build():
             continue
         away = off_trail(cx, cy)
         solid = all(C.get((int((x + dx) / G), int((y + dy) / G))) in GREEN for dx in (-24, 0, 24) for dy in (-24, 0, 24))
-        if trees < 800 and solid and away > 2.7 and not open_ground(cx, cy) and not crowded(x, y, 64):
+        if trees < TREES and solid and away > 2.7 and not open_ground(cx, cy) and not crowded(x, y, 64):
             pick = rng.random()
             T(TREEBIG if pick < 0.22 else DEADTREE if pick < 0.30 else BOULDER if pick < 0.36 else STUMP if pick < 0.42 else TREE, x, y)
             note(x, y)
             trees += 1
-        elif brush < 1500 and away > 2.2 and rng.random() < (0.25 if open_ground(cx, cy) else 1.0):
+        elif brush < FERNS and away > 2.2 and rng.random() < (0.25 if open_ground(cx, cy) else 1.0):
             # Tall bushes stay well back from where the marine walks and are never
             # bunched; only low ferns come near the trail, so he can see along it.
             tall = away > 3.6 and rng.random() < 0.5

@@ -433,7 +433,7 @@ class CxPathfinder : PlayerPawn
 		}
 		leanReach += clamp(reach - leanReach, -3.0, 3.0);		// a wall coming and going eases, never snaps
 		double offset = leanNow >= 0 ? leanReach : -leanReach;
-		SetViewPos((0, -offset, 0), VPSF_ALLOWOUTOFBOUNDS);	// our own trace above keeps it out of walls
+		SetViewPos((0, -offset, 0));	// our own trace above keeps it out of walls
 		A_SetViewRoll(leanNow * LEAN_ROLL + wallRoll + kickRoll, SPF_INTERPOLATE);
 	}
 

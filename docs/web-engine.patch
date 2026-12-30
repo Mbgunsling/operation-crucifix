@@ -1,0 +1,191 @@
+diff --git a/cmake/Emscripten.overrides.cmake b/cmake/Emscripten.overrides.cmake
+index 6dc9657..f4938e6 100644
+--- a/cmake/Emscripten.overrides.cmake
++++ b/cmake/Emscripten.overrides.cmake
+@@ -68,9 +68,8 @@ set(_EMSC_LINK
+   "-sMIN_WEBGL_VERSION=2"
+   "-sMAX_WEBGL_VERSION=2"
+   "-sFULL_ES3=1"
+-  "-sALLOW_MEMORY_GROWTH=1"
++  "-sALLOW_MEMORY_GROWTH=0"
+   "-sINITIAL_MEMORY=${UZDOOM_WASM_INITIAL_MEMORY_MB}MB"
+-  "-sMAXIMUM_MEMORY=2GB"
+   "-sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency"
+   "-sFORCE_FILESYSTEM=1"
+   "-lidbfs.js"
+@@ -93,6 +92,7 @@ set(_EMSC_LINK
+   # and SDL2 init both live on the main thread, which avoids the
+   # OffscreenCanvas / eglCreateContext mismatch.
+   "-sENVIRONMENT=web,worker"
++  "--profiling-funcs"
+   # Optimization / debug aids come from _EMSC_OPT_LINK, set above based on
+   # CMAKE_BUILD_TYPE. Release link: -O3 -flto (LTO needs the flag on BOTH
+   # compile and link to actually inline across TUs). Debug link adds
+diff --git a/src/common/rendering/gles/gles_hwtexture.cpp b/src/common/rendering/gles/gles_hwtexture.cpp
+index 452cbec..6ff75cc 100644
+--- a/src/common/rendering/gles/gles_hwtexture.cpp
++++ b/src/common/rendering/gles/gles_hwtexture.cpp
+@@ -375,7 +375,17 @@ bool FHardwareTexture::BindOrCreate(FTexture *tex, int texunit, int clampmode, i
+ 		}
+ 	}
+ 	if (forcenofilter && clampmode <= CLAMP_XY) clampmode += CLAMP_NOFILTER - CLAMP_NONE;
+-	GLRenderer->mSamplerManager->Bind(texunit, clampmode, 255);
++	{
++		// CX: texture parameters belong to the texture object, so set them only when they change
++		int key = GLRenderer->mSamplerManager->CxFilterKey();
++		if (clampmode != mCxSampler || key != mCxFilterKey || glTexID != mCxTexID)
++		{
++			mCxSampler = clampmode;
++			mCxFilterKey = key;
++			mCxTexID = glTexID;
++			GLRenderer->mSamplerManager->Bind(texunit, clampmode, 255);
++		}
++	}
+ 	return true;
+ }
+ 
+diff --git a/src/common/rendering/gles/gles_hwtexture.h b/src/common/rendering/gles/gles_hwtexture.h
+index f367c5d..f76a8df 100644
+--- a/src/common/rendering/gles/gles_hwtexture.h
++++ b/src/common/rendering/gles/gles_hwtexture.h
+@@ -39,6 +39,9 @@ public:
+ private:
+ 
+ 	bool forcenofilter;
++	int mCxSampler = -1;	// CX: last sampler state applied to this texture
++	int mCxFilterKey = -1;
++	unsigned int mCxTexID = 0;
+ 
+ 	unsigned int glTexID = 0;
+ 	unsigned int glDepthID = 0;	// only used by camera textures
+diff --git a/src/common/rendering/gles/gles_renderstate.cpp b/src/common/rendering/gles/gles_renderstate.cpp
+index 65ee143..7ffecba 100644
+--- a/src/common/rendering/gles/gles_renderstate.cpp
++++ b/src/common/rendering/gles/gles_renderstate.cpp
+@@ -233,8 +233,20 @@ bool FGLRenderState::ApplyShader()
+ 		//activeShader->cur->muShadowmapFilter.Set(mHwUniforms->mShadowmapFilter);
+ 	}
+ 
+-	glVertexAttrib4fv(VATTR_COLOR, &mStreamData.uVertexColor.X);
+-	glVertexAttrib4fv(VATTR_NORMAL, &mStreamData.uVertexNormal.X);
++	{
++		// CX: these are global GL state; skip the call when nothing changed
++		static float lastColor[4] = { -1e30f, 0, 0, 0 }, lastNormal[4] = { -1e30f, 0, 0, 0 };
++		if (memcmp(lastColor, &mStreamData.uVertexColor.X, sizeof(lastColor)))
++		{
++			memcpy(lastColor, &mStreamData.uVertexColor.X, sizeof(lastColor));
++			glVertexAttrib4fv(VATTR_COLOR, lastColor);
++		}
++		if (memcmp(lastNormal, &mStreamData.uVertexNormal.X, sizeof(lastNormal)))
++		{
++			memcpy(lastNormal, &mStreamData.uVertexNormal.X, sizeof(lastNormal));
++			glVertexAttrib4fv(VATTR_NORMAL, lastNormal);
++		}
++	}
+ 
+ 	activeShader->cur->muDesaturation.Set(mStreamData.uDesaturationFactor);
+ 	//activeShader->cur->muFogEnabled.Set(fogset);
+diff --git a/src/common/rendering/gles/gles_samplers.cpp b/src/common/rendering/gles/gles_samplers.cpp
+index c768dc5..b975152 100644
+--- a/src/common/rendering/gles/gles_samplers.cpp
++++ b/src/common/rendering/gles/gles_samplers.cpp
+@@ -63,6 +63,13 @@ void FSamplerManager::UnbindAll()
+ 
+ }
+ 
++int FSamplerManager::CxFilterKey()
++{
++	int filter = sysCallbacks.DisableTextureFilter && sysCallbacks.DisableTextureFilter() ? 0 : gl_texture_filter;
++	bool noAniso = sysCallbacks.DisableAnisotropicFiltering && sysCallbacks.DisableAnisotropicFiltering();
++	return filter * 4096 + (noAniso ? 0 : int(gl_texture_filter_anisotropic * 16.f));
++}
++
+ uint8_t FSamplerManager::Bind(int texunit, int num, int lastval)
+ {
+ 
+diff --git a/src/common/rendering/gles/gles_samplers.h b/src/common/rendering/gles/gles_samplers.h
+index 541b409..116ffe0 100644
+--- a/src/common/rendering/gles/gles_samplers.h
++++ b/src/common/rendering/gles/gles_samplers.h
+@@ -19,6 +19,7 @@ public:
+ 
+ 	uint8_t Bind(int texunit, int num, int lastval);
+ 	void SetTextureFilterMode();
++	int CxFilterKey();	// CX: changes whenever the filter settings do
+ 
+ };
+ 
+diff --git a/src/common/rendering/gles/gles_shader.h b/src/common/rendering/gles/gles_shader.h
+index 31ebffa..54725d9 100644
+--- a/src/common/rendering/gles/gles_shader.h
++++ b/src/common/rendering/gles/gles_shader.h
+@@ -181,26 +181,35 @@ public:
+ class FUniform4f
+ {
+ 	int mIndex;
++	bool mValid = false;	// CX: cache, see FBufferedUniformMat4fv
++	float mLast[4];
+ 
+ public:
+ 	void Init(GLuint hShader, const GLchar *name)
+ 	{
+ 		mIndex = glGetUniformLocation(hShader, name);
++		mValid = false;
+ 	}
+ 
+ 	void Set(const float *newvalue)
+ 	{
+-		glUniform4fv(mIndex, 1, newvalue);
++		if (!mValid || memcmp(newvalue, mLast, sizeof(mLast)))
++		{
++			mValid = true;
++			memcpy(mLast, newvalue, sizeof(mLast));
++			glUniform4fv(mIndex, 1, newvalue);
++		}
+ 	}
+ 
+ 	void Set(float a, float b, float c, float d)
+ 	{
+-		glUniform4f(mIndex, a, b, c, d);
++		float v[4] = { a, b, c, d };
++		Set(v);
+ 	}
+ 
+ 	void Set(PalEntry newvalue)
+ 	{
+-		glUniform4f(mIndex, newvalue.r / 255.f, newvalue.g / 255.f, newvalue.b / 255.f, newvalue.a / 255.f);
++		Set(newvalue.r / 255.f, newvalue.g / 255.f, newvalue.b / 255.f, newvalue.a / 255.f);
+ 	}
+ 
+ };
+@@ -239,11 +248,15 @@ public:
+ 		mBuffer = 0;
+ 	}
+ 
++	bool mValid = false;
++	float mLast[16];
+ 	void Set(const VSMatrix* newvalue)
+ 	{
+-		//if (memcmp(newvalue, &mBuffer, sizeof(mBuffer))) // Breaks 2D menu for some reason..
++		// CX: upload only when the value changed (each GL call is costly in a browser)
++		if (!mValid || memcmp(newvalue, mLast, sizeof(mLast)))
+ 		{
+-			mBuffer = *newvalue;
++			mValid = true;
++			memcpy(mLast, newvalue, sizeof(mLast));
+ 			glUniformMatrix4fv(mIndex, 1, false, (float*)newvalue);
+ 		}
+ 	}
+diff --git a/src/rendering/hwrenderer/scene/hw_walls.cpp b/src/rendering/hwrenderer/scene/hw_walls.cpp
+index e99e7cc..36ae758 100644
+--- a/src/rendering/hwrenderer/scene/hw_walls.cpp
++++ b/src/rendering/hwrenderer/scene/hw_walls.cpp
+@@ -2437,7 +2437,7 @@ void HWWall::Process(HWWallDispatcher *di, seg_t *seg, sector_t * frontsector, s
+ 			bfh2 = fch2;
+ 		}
+ 
+-		if (bfh1 > ffh1 || bfh2 > ffh2)
++		if (bfh1 > ffh1 + 0.02f || bfh2 > ffh2 + 0.02f)	// CX: skip seams thinner than a fiftieth of a unit
+ 		{
+ 			lightlevel = hw_ClampLight(seg->sidedef->GetLightLevel(foggy, orglightlevel, side_t::bottom, false, &rel));
+ 			rellight = CalcRelLight(lightlevel, orglightlevel, rel);

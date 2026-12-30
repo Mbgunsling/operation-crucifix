@@ -14,7 +14,7 @@ from make_e1m1 import (MARK, COVER, TROOPER, GUNNER, MARINE, RAIDER, BREACHER, M
                        PLATE, MEDKIT, MAG_MSP, MAG_MBR, SHELLS, DRUM, FRAG, FLASH, SMOKE, LIGHT)
 
 ROOT = Path(__file__).resolve().parent.parent
-START = (176, 1280)
+START = (-1824, 1280)
 HMAW, ROCKET, HEAVY, CHARGE = 20021, 20015, 20105, 20230
 ROOF, DISH, BOSS, ESCORT = 11, 12, 30, 31       # thing ids
 DOOR_BUNKER, GATE_PAD = 903, 904                # sector tags the mission script lowers
@@ -25,6 +25,7 @@ UP = 64                                         # the dish platform stands this 
 
 def build():
     L = Level()
+    L.soft_wall = ("CXCONC", "CXPANL", "CXSERV", "CXTILE")
     PF, T = L.fill, L.thing
     out = dict(wall="CXCONC", side="CXCONC")
     outdoor = set()
@@ -34,8 +35,8 @@ def build():
         outdoor.add(sec)
         return sec
 
-    def room(ceil, light=150, floor=0, ftex="CXCONF"):
-        return L.sector(floor=floor, ceil=ceil, light=light, ftex=ftex, ctex="CXCONC", **out)
+    def room(ceil, light=150, floor=0, ftex="CXCONF", wall="CXCONC"):
+        return L.sector(floor=floor, ceil=ceil, light=light, ftex=ftex, ctex="CXCONC", wall=wall, side="CXCONC")
 
     def door(tag, floor, ceil):
         return L.sector(floor=ceil, ceil=ceil, light=150, ftex="CXMETAL", ctex="CXMETAL", wall="CXCONC",
@@ -46,6 +47,34 @@ def build():
     def block(sec, x1, y1, x2, y2):
         PF(sec, x1, y1, x2, y2)
         cover.append((x1, y1, x2, y2))
+
+    # ---- 0. The service level under the roof: lift, motor room, switch hall, stairs up ----
+    LOW = -192
+    PF(L.sector(floor=LOW, ceil=LOW + 160, light=200, ftex="CXMETAL", ctex="CXMETAL", wall="CXMETAL", side="CXMETAL"),
+       -1888, 1216, -1760, 1344)                                    # the lift
+    PF(room(0, 150, floor=LOW, wall="CXPANL"), -1760, 960, -1184, 1600)            # motor room
+    winch = L.sector(floor=LOW + 96, ceil=0, light=170, ftex="CXMETAL", ctex="CXCONC", wall="CXCONC", side="CXMETAL")
+    for n, b in enumerate([(-1568, 1056, -1440, 1184), (-1568, 1376, -1440, 1504), (-1344, 1216, -1280, 1344),
+                           (-1696, 1152, -1632, 1408)]):            # the last one screens the lift door
+        L.machine(*b, LOW, (88, 104, 72, 96)[n], 0, duct_to=[(b[0], 960, b[0] + 64, b[1]), (b[0], b[3], b[0] + 64, 1600), None, None][n])
+        cover.append(b)
+    PF(room(LOW + 128, 130, floor=LOW, wall="CXSERV"), -1184, 1216, -928, 1344)    # corridor
+    HALL = 96
+    PF(room(HALL, 156, floor=LOW, wall="CXPANL"), -928, 832, -288, 1728)           # switch hall
+    cab = L.sector(floor=LOW + 104, ceil=HALL, light=176, ftex="CXMETAL", ctex="CXCONC", wall="CXCONC", side="CXMETAL")
+    for b in [(-800, 960, -736, 1152), (-800, 1408, -736, 1600), (-608, 1056, -544, 1120), (-608, 1440, -544, 1504),
+              (-480, 960, -416, 1152), (-480, 1408, -416, 1600)]:
+        L.machine(*b, LOW, 72 + 16 * ((b[0] // 64 + b[1] // 64) % 3), HALL,
+                  duct_to=(b[0], 832, b[2], b[1]) if b[1] == 960 else None)        # switchgear, some ducted to the wall
+        cover.append(b)
+    bal = L.sector(floor=LOW + 112, ceil=HALL, light=170, ftex="CXMETAL", ctex="CXCONC", wall="CXCONC", side="CXMETAL")
+    PF(bal, -928, 1632, -288, 1728)                                 # a gallery along the north wall
+    for i in range(7):
+        PF(L.sector(floor=LOW + 16 * (i + 1), ceil=HALL, light=156, ftex="CXMETAL", ctex="CXCONC", wall="CXCONC", side="CXMETAL"),
+           -928, 1408 + 32 * i, -864, 1440 + 32 * i)                # steps up to it, along the west wall
+    for i in range(12):                                             # the stair up to the roof door
+        PF(L.sector(floor=LOW + 16 * (i + 1), ceil=160, light=150, ftex="CXMETAL", ctex="CXCONC", wall="CXCONC", side="CXMETAL"),
+           -288 + 32 * i, 1216, -256 + 32 * i, 1344)
 
     # ---- 1. Lift head and the west roof --------------------------------------
     PF(room(160, 170, ftex="CXMETAL"), 96, 1216, 256, 1344)
@@ -134,8 +163,27 @@ def build():
     def light(x, y, colour, reach, height=96):
         T(LIGHT, x, y, height=height, args=colour + (reach,))
 
-    T(MARINE, 320, 1184, 0)
-    T(MARINE, 320, 1376, 0)
+    T(MARINE, -1700, 1200, 0)
+    T(MARINE, -1700, 1360, 0)
+    T(PLATE, -1730, 1250)
+    T(PLATE, -1730, 1310)
+    light(-1824, 1280, (255, 255, 255), 200, 100)
+    # The motor room crew are at their work, backs to the lift.
+    for kind, x, y, a in [(TROOPER, -1400, 1010, 0), (TROOPER, -1400, 1560, 0), (BREACHER, -1240, 1280, 0),
+                          (RAIDER, -1400, 1280, 0)]:
+        T(kind, x, y, a)
+    for x, y in [(-1500, 1100), (-1500, 1460)]:
+        light(x, y, (255, 190, 110), 420, 110)
+    T(TROOPER, -1000, 1280, 180)
+    for kind, x, y, a in [(TROOPER, -700, 1280, 180), (TROOPER, -520, 900, 180), (BREACHER, -640, 1560, 225),
+                          (RAIDER, -380, 1280, 180), (GUNNER, -400, 1680, 225), (MARKSMAN, -700, 1680, 225),
+                          (TROOPER, -350, 900, 135)]:
+        T(kind, x, y, a)
+    for x, y in [(-768, 1280), (-448, 1280), (-608, 900), (-608, 1680)]:
+        light(x, y, (150, 200, 255), 460, 140)
+    for kind, x, y in [(MEDKIT, -1220, 1000), (MAG_MBR, -1220, 1050), (SHELLS, -1220, 1560), (MEDKIT, -330, 870),
+                       (MAG_MBR, -380, 870), (FRAG, -900, 870), (DRUM, -330, 1690), (PLATE, -900, 1690), (MEDKIT, 60, 1280)]:
+        T(kind, x, y)
     T(PLATE, 128, 1240)
     T(PLATE, 128, 1320)
     light(176, 1280, (255, 255, 255), 220, 100)
@@ -206,6 +254,7 @@ def build():
         light(x, y, (120, 255, 160), 200, UP + 24)
     light(4240, 1280, (255, 255, 255), 360, UP + 120)
 
+    L.dress()
     for t in L.things:
         n = L.sector_at(t[1], t[2])
         assert n is not None and L.sectors[n]["tag"] not in (DOOR_BUNKER, GATE_PAD, AMBUSH_TAG, AMBUSH_TAG + 1) and n not in edge and n not in post.values(), \

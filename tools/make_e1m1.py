@@ -47,6 +47,7 @@ ROLL = 1.0          # strength of the gentle roll between the hills
 TREES = 800          # most trees, stumps and boulders to scatter
 FERNS = 1500        # most low brush to scatter
 CUT_CORNERS = True
+BEND = 56            # how far, in map units, the forest is bent off the grid (0 = square)
 
 
 def build():
@@ -55,7 +56,8 @@ def build():
     C = L.cells
     rng = random.Random(11)
     woods = dict(wall="CXTREES")
-    grasses = [L.sector(ftex="CXGRASS", side="CXDIRT", light=l, **woods) for l in (156, 172, 188)]
+    grass = L.sector(ftex="CXGRASS", side="CXDIRT", light=170, **woods)
+    grasses = [grass, grass, grass]      # one floor: the shading comes from the slopes, not from square patches
     dirt = L.sector(ftex="CXDIRT", side="CXDIRT", light=182, **woods)
     mounds = [L.sector(floor=h, ftex="CXGRASS", side="CXDIRT", light=178, **woods) for h in (8, 16)]
     hollow = L.sector(floor=-16, ftex="CXDIRT", side="CXDIRT", light=150, **woods)
@@ -174,7 +176,7 @@ def build():
     trail([(156, 58), (165, 68), (159, 79)], r=2.3, wobble=1.5, mark=False)   # a back way into the checkpoint
     trail([(7, 68), (5, 96), (20, 104)], r=2.3, wobble=1.5, mark=False)
     clearing(21, 105, 4)
-    for _ in range(70):                                                      # mounds and hollows
+    for _ in range(0):                                                       # (square mounds and hollows: gone, the ground itself rolls)
         x, y = rng.randrange(4, 168), rng.randrange(4, 112)
         if C.get((x, y)) not in grasses:
             continue
@@ -184,8 +186,6 @@ def build():
         else:
             disc(x, y, r, mounds[0], only=set(grasses))
             disc(x, y, r - 1.6, mounds[1], only={mounds[0]})
-    for x, y in centre:                                                      # the trodden line
-        disc(x, y, 1.4, dirt, rough=0.5, only=GREEN | {hollow})
     for i in range(40, len(centre) - 40, 46):                                # trunks fallen across the trail
         (x, y), (x2, y2) = centre[i], centre[i + 3]
         across = abs(x2 - x) > abs(y2 - y)
@@ -283,25 +283,53 @@ def build():
         d = L.sectors[C[cell]]
         return cell[0] < 160 and not d["tag"] and d["floor"] < 300
 
+    # The whole forest is bent off the 32-unit grid. Every corner of the ground mesh is
+    # pushed up to BEND units in a random direction and everything inside a triangle
+    # follows it, so no wall, log or rock keeps a north-south or east-west line.
+    # Inside one triangle the bend is a plain skew, so the ground pieces still meet exactly.
+    # It fades to nothing before the listening post, which stays square.
+    def push(i, j):
+        if not BEND:
+            return 0.0, 0.0
+        r = random.Random(i * 9176 + j * 131 + 77)
+        a, m = r.uniform(0, 2 * math.pi), r.uniform(0.35, 1.0) * BEND
+        fade = min(1.0, max(0.0, (150 - i * N) / 12.0)) * (0 if i <= 0 or j <= 0 else 1)
+        return math.cos(a) * m * fade, math.sin(a) * m * fade
+
+    def bend(x, y):
+        u, v = x / span, y / span
+        bx, by = math.floor(u), math.floor(v)
+        u, v = u - bx, v - by
+        if u + v <= 1:
+            w = ((1 - u - v), u, v)
+            ns = ((bx, by), (bx + 1, by), (bx, by + 1))
+        else:
+            w = ((u + v - 1), 1 - v, 1 - u)
+            ns = ((bx + 1, by + 1), (bx + 1, by), (bx, by + 1))
+        dx = sum(k * push(*n)[0] for k, n in zip(w, ns))
+        dy = sum(k * push(*n)[1] for k, n in zip(w, ns))
+        return x + dx, y + dy
+
+    L.warp = bend
     raised = {}
 
     def piece(sec, bx, by, upper):
         key = (sec, bx, by, upper)
         if key not in raised:
-            h00, h10, h01, h11 = height(bx, by), height(bx + 1, by), height(bx, by + 1), height(bx + 1, by + 1)
-            if upper:       # the north-east triangle: corners (1,1), (1,0), (0,1)
-                z0, gx, gy, X0, Y0 = h11, (h11 - h01) / span, (h11 - h10) / span, (bx + 1) * span, (by + 1) * span
-                mid = (h11 + h10 + h01) / 3.0
-            else:           # the south-west triangle: corners (0,0), (1,0), (0,1)
-                z0, gx, gy, X0, Y0 = h00, (h10 - h00) / span, (h01 - h00) / span, bx * span, by * span
-                mid = (h00 + h10 + h01) / 3.0
-            if max(abs(h) for h in (h00, h10, h01, h11)) < 0.05:
+            corners = [(bx + 1, by + 1), (bx + 1, by), (bx, by + 1)] if upper else [(bx, by), (bx + 1, by), (bx, by + 1)]
+            pts = [bend(i * span, j * span) + (height(i, j),) for i, j in corners]
+            (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = pts
+            det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+            gx = ((z1 - z0) * (y2 - y0) - (z2 - z0) * (y1 - y0)) / det
+            gy = ((x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0)) / det
+            d = L.sectors[sec]
+            # Faces turned to the moon (low in the north-west) are lighter, faces turned away darker.
+            shade = int(round(max(-26, min(26, (gx * 0.7 - gy * 0.7) * 150))))
+            if max(abs(z) for _x, _y, z in pts) < 0.05:
                 raised[key] = sec
             else:
-                d = L.sectors[sec]
-                # z = base + z0 + gx (X - X0) + gy (Y - Y0), as a x + b y + c z + d = 0 with c > 0
-                L.sectors.append(dict(d, floor=d["floor"] + int(round(mid)),
-                                      plane=(-gx, -gy, 1.0, -(d["floor"] + z0 - gx * X0 - gy * Y0))))
+                L.sectors.append(dict(d, floor=d["floor"] + int(round((z0 + z1 + z2) / 3.0)), light=d["light"] + shade,
+                                      plane=(-gx, -gy, 1.0, -(d["floor"] + z0 - gx * x0 - gy * y0))))
                 raised[key] = len(L.sectors) - 1
                 if sec in GREEN:
                     GREEN.add(raised[key])
@@ -651,6 +679,20 @@ def build():
 
     trees = brush = 0
     brush_grid = {}
+    # A rank of real trees stands in front of the forest wall all the way round, so the
+    # edge of the walkable ground reads as depth and not as a flat curtain.
+    fringe = 0
+    for (ex, ey), sec in sorted(C.items()):
+        if sec not in GREEN or all((ex + i, ey + j) in C for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+            continue
+        x, y = int((ex + 0.5) * G) + rng.randrange(-10, 11), int((ey + 0.5) * G) + rng.randrange(-10, 11)
+        if off_trail(x / G, y / G) > 2.0 and not crowded(x, y, 76):
+            T(TREEBIG if rng.random() < 0.35 else TREE, x, y)
+            note(x, y)
+            fringe += 1
+    L.fringe = fringe
+    for i in range(14, len(centre), 30):                            # pale pools of moonlight along the way
+        T(LIGHT, int(centre[i][0] * G), int(centre[i][1] * G), height=150, args=(105, 135, 205, 340))
     for _ in range(160000):
         x, y = rng.randrange(64, 169 * G, 8), rng.randrange(64, 116 * G, 8)
         cx, cy = x / G, y / G

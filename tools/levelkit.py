@@ -20,6 +20,8 @@ class Level:
         self.controls = []
         self.next_tag = 1
         self.split = {}            # cell -> (south-west sector, north-east sector), cut top-left to bottom-right
+        self._made = {}
+        self.warp = None           # optional (x, y) -> (x, y): bends the whole map off the grid at write time
         self.soft_wall = None      # wall texture whose jutting corners are cut to slants
 
     def sector(self, floor=0, ceil=768, light=128, ftex="CXFLOOR", ctex=SKY,
@@ -41,6 +43,93 @@ class Level:
         for cx in range(x1 // CELL, x2 // CELL):
             for cy in range(y1 // CELL, y2 // CELL):
                 self.cells[cx, cy] = sec
+
+    def dress(self, keep_clear=(), beam_every=6, pier_every=7):
+        """Break up plain box rooms, after everything is placed.
+
+        - ceiling beams: every few cells a strip of ceiling drops and darkens
+        - piers: here and there a wall cell is pushed out into the room
+        - chamfers: the square corners of rooms are filled in
+        With soft_wall set, the corner cutter turns the piers and chamfers into slants.
+        Cells within 48 units of a thing, doors, steps and blocks are left alone."""
+        cells, s = self.cells, self.sectors
+        busy = set()
+        for t in self.things:
+            cx, cy = int(t[1] // CELL), int(t[2] // CELL)
+            busy |= {(cx + i, cy + j) for i in (-2, -1, 0, 1, 2) for j in (-2, -1, 0, 1, 2)}
+        for x1, y1, x2, y2 in keep_clear:
+            busy |= {(x, y) for x in range(x1 // CELL - 1, x2 // CELL + 1) for y in range(y1 // CELL - 1, y2 // CELL + 1)}
+        count = {}
+        for c, sec in cells.items():
+            count[sec] = count.get(sec, 0) + 1
+        indoor = lambda sec: (sec is not None and s[sec]["ctex"] != "F_SKY1" and not s[sec]["tag"]
+                              and not s[sec].get("plane") and count.get(sec, 0) >= 60)
+        beams = {}
+        gone = []
+        for (cx, cy), sec in list(cells.items()):
+            if not indoor(sec):
+                continue
+            near = [cells.get((cx + i, cy + j)) for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+            ring = [cells.get((cx + i, cy + j)) for i in (-2, -1, 0, 1, 2) for j in (-2, -1, 0, 1, 2)]
+            void = [n is None for n in near]
+            plain = all(n is None or n == sec for n in ring)             # nothing but this room and its walls nearby
+            if plain and (cx, cy) not in busy:
+                if sum(void) == 2 and ((void[0] or void[1]) and (void[2] or void[3])):
+                    gone.append((cx, cy))                               # a square corner
+                    continue
+                if sum(void) == 1 and (cx * 3 + cy * 5) % pier_every == 0:
+                    gone.append((cx, cy))                               # a pier
+                    continue
+            if cx % beam_every == 0 and s[sec]["ceil"] - s[sec]["floor"] >= 120:
+                # Beams and light strips alternate: a strip of tubes, then a dark steel beam.
+                lit = (cx // beam_every) % 2 == 0 and cy % 6 in (2, 3)
+                key = (sec, lit)
+                if key not in beams:
+                    if lit:
+                        self.sectors.append(dict(s[sec], light=min(255, s[sec]["light"] + 56), ctex="CXLITE"))
+                    else:
+                        self.sectors.append(dict(s[sec], ceil=s[sec]["ceil"] - 24, light=s[sec]["light"] - 14, ctex="CXMETAL"))
+                    beams[key] = len(self.sectors) - 1
+                if lit or (cx // beam_every) % 2 == 1:
+                    cells[cx, cy] = beams[key]
+        for c in gone:
+            del cells[c]
+        return len(gone), len(beams)
+
+    def machine(self, x1, y1, x2, y2, base, top, ceil, light=170, ctex="CXCONC", duct_to=None):
+        """A machine in place of a plain block: a low plinth, a body with a louvred face
+        and a raised cap along its middle. duct_to=(x1, y1, x2, y2) adds a duct under the
+        ceiling from it to a wall. Returns nothing; the block still gives cover."""
+        look = dict(ceil=ceil, light=light, ctex=ctex, wall="CXCONC")
+        big = x2 - x1 >= 4 * CELL and y2 - y1 >= 4 * CELL
+        body = self.sector(floor=base + top, ftex="CXMETAL", side="CXMACH", **look)
+        if big:
+            self.fill(self.sector(floor=base + 16, ftex="CXMETAL", side="CXMETAL", **look), x1, y1, x2, y2)
+            self.fill(body, x1 + CELL, y1 + CELL, x2 - CELL, y2 - CELL)
+        else:
+            self.fill(body, x1, y1, x2, y2)
+        cap = self.sector(floor=min(base + top + 24, ceil - 8), ftex="CXLEDGE", side="CXMACH", **look)
+        if x2 - x1 >= y2 - y1:
+            cx = (x1 + x2) // 2 // CELL * CELL
+            self.fill(cap, cx - (CELL if x2 - x1 >= 6 * CELL else 0), max(y1 + (CELL if big else 0), (y1 + y2) // 2 // CELL * CELL - CELL), cx + CELL,
+                      min(y2 - (CELL if big else 0), (y1 + y2) // 2 // CELL * CELL + CELL))
+        else:
+            cy = (y1 + y2) // 2 // CELL * CELL
+            self.fill(cap, max(x1 + (CELL if big else 0), (x1 + x2) // 2 // CELL * CELL - CELL), cy - (CELL if y2 - y1 >= 6 * CELL else 0),
+                      min(x2 - (CELL if big else 0), (x1 + x2) // 2 // CELL * CELL + CELL), cy + CELL)
+        if duct_to:
+            dx1, dy1, dx2, dy2 = duct_to
+            for cx in range(dx1 // CELL, dx2 // CELL):
+                for cy in range(dy1 // CELL, dy2 // CELL):
+                    under = self.cells.get((cx, cy))
+                    if under is None or self.sectors[under]["tag"]:
+                        continue
+                    key = ("duct", under)
+                    if key not in self._made:
+                        d = self.sectors[under]
+                        self.sectors.append(dict(d, ceil=d["ceil"] - 56, ctex="CXMETAL", light=d["light"] - 10))
+                        self._made[key] = len(self.sectors) - 1
+                    self.cells[cx, cy] = self._made[key]
 
     def sector_at(self, x, y):
         return self.cells.get((int(x // CELL), int(y // CELL)))
@@ -65,6 +154,8 @@ class Level:
                 north = cells.get((cx, cy + 1))
                 x, y = (cx + 1) * CELL, (cy + 1) * CELL
                 cut = split.get((cx, cy))
+                if cut and here != cut[0]:
+                    cut = None
                 if cut:
                     # The diagonal itself. Heading south-east, the south-west half is on the right.
                     edges.append((x - CELL, y, x, y - CELL, cut[0], cut[1]))
@@ -72,9 +163,9 @@ class Level:
                 here_e = here_n = here
                 if cut:
                     here_e = here_n = cut[1]
-                if (cx + 1, cy) in split:
+                if (cx + 1, cy) in split and split[cx + 1, cy][0] == east:
                     east = split[cx + 1, cy][0]
-                if (cx, cy + 1) in split:
+                if (cx, cy + 1) in split and split[cx, cy + 1][0] == north:
                     north = split[cx, cy + 1][0]
                 if here_e != east:
                     here = here_e
@@ -114,7 +205,8 @@ class Level:
                 ox, oy = empty[0]
                 n1 = cells[vx + ox, vy - 1 - oy]            # across the wall block's horizontal edge
                 n2 = cells[vx - 1 - ox, vy + oy]            # across its vertical edge
-                if s[n1]["wall"] != self.soft_wall or s[n2]["wall"] != self.soft_wall:
+                soft = self.soft_wall if isinstance(self.soft_wall, (set, frozenset, tuple, list)) else (self.soft_wall,)
+                if s[n1]["wall"] not in soft or s[n2]["wall"] not in soft:
                     continue
                 V = (vx * CELL, vy * CELL)
                 A = ((vx + (-1 if ox == -1 else 1)) * CELL, vy * CELL)
@@ -224,8 +316,10 @@ class Level:
                 special = f" special = 160; arg0 = {tag}; arg1 = 1; arg3 = 255;" if n == 0 else ""
                 linedefs.append(f"v1 = {a}; v2 = {b}; sidefront = {f}; blocking = true;{special}")
 
+        bend = self.warp or (lambda x, y: (x, y))
         for (x, y), _i in sorted(verts.items(), key=lambda kv: kv[1]):
-            out.append(f"vertex {{ x = {x}.0; y = {y}.0; }}")
+            wx, wy = bend(x, y)
+            out.append(f"vertex {{ x = {wx:.3f}; y = {wy:.3f}; }}")
         out += [f"linedef {{ {t} }}" for t in linedefs]
         out += [f"sidedef {{ {t} }}" for t in sidedefs]
         out += [f"sector {{ {t} }}" for t in sector_text]
@@ -234,6 +328,7 @@ class Level:
         flags += " single = true; coop = true; dm = true; class1 = true;"
         things = [(1, start[0], start[1], start_angle, start[2] if len(start) > 2 else 0, 0, ())]
         for number, x, y, angle, height, tid, args in things + self.things:
+            x, y = (round(v) for v in bend(x, y))
             extra = "".join(f" arg{i} = {v};" for i, v in enumerate(args))
             extra += f" id = {tid};" if tid else ""
             extra += f" height = {height}.0;" if height else ""

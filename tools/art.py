@@ -171,6 +171,99 @@ def concrete_floor(size=128):
     return image(np.clip(a, 0, 255))
 
 
+def panel_wall(size=128):
+    """Machine-room wall: riveted steel panels over a hazard-striped kick plate."""
+    v = fbm(size, size, 31, 32) * 0.45 + grain(size, size, 32) * 0.25 + 0.15
+    a = tones(np.clip(v, 0, 0.99), STEEL).astype(int)
+    for x in range(0, size, 64):                                  # panel seams
+        a[:, x] = (22, 25, 30)
+        a[:, (x + 1) % size] += 14
+    for y in (0, 80):
+        a[y] = (22, 25, 30)
+        a[(y + 1) % size] += 14
+    for x in range(6, size, 64):                                  # rivets
+        for y in list(range(8, 80, 16)) + [88]:
+            for dx in (0, 52):
+                a[y:y + 2, (x + dx) % size:(x + dx) % size + 2] = (118, 124, 132)
+                a[y + 2, (x + dx) % size:(x + dx) % size + 2] = (20, 22, 26)
+    yy, xx = np.mgrid[0:size, 0:size]
+    band = (yy >= 104) & (yy < 122)                               # kick plate: black and amber
+    stripe = ((xx + yy) // 10) % 2 == 0
+    a[band] = (a[band] * 0.45).astype(int)                        # a dark kick plate (no stripes: the wall tiles upward)
+    a[103] = (16, 16, 18)
+    a[104] = (92, 98, 106)
+    return image(np.clip(a, 0, 255))
+
+
+def service_wall(size=128):
+    """Corridor wall: concrete with a painted dado, a cable tray and two conduits."""
+    a = np.array(concrete_wall(size).convert("RGB")).astype(int)
+    a[72:128] = (a[72:128] * 0.55 + np.array((26, 38, 34)) * 0.9).astype(int)      # dark green dado
+    a[70:72] = (150, 44, 36)                                      # red line above it
+    a[20:27] = (30, 32, 36)                                       # cable tray
+    a[27] = (96, 100, 108)
+    a[19] = (70, 74, 80)
+    for x in range(0, size, 32):
+        a[14:20, x:x + 3] = (54, 58, 64)                          # hangers
+    for y, c in ((40, (92, 60, 40)), (48, (70, 76, 84))):         # two conduits
+        a[y:y + 4] = c
+        a[y] = np.minimum(255, np.array(c) + 40)
+        a[y + 4] = (26, 26, 28)
+        for x in range(8, size, 64):
+            a[y - 1:y + 5, x:x + 4] = (40, 42, 46)                # clips
+    return image(np.clip(a, 0, 255))
+
+
+def tile_wall(size=64):
+    """Barracks wall: off-white glazed tile, stained, over a grey skirting."""
+    v = fbm(size, size, 41, 32) * 0.5 + grain(size, size, 42) * 0.2 + 0.2
+    ramp = [(96, 98, 92), (112, 114, 106), (126, 128, 118), (138, 140, 128)]
+    a = tones(np.clip(v, 0, 0.99), ramp).astype(int)
+    for k in range(0, size, 16):
+        a[k], a[:, k] = (58, 60, 58), (58, 60, 58)
+    stain = fbm(size, size, 43, 32, 2) > 0.64
+    a = shade(a, stain, -22)
+    a[52:64] = (52, 54, 56)
+    a[52] = (84, 86, 88)
+    return image(np.clip(a, 0, 255))
+
+
+def machine_face(size=64):
+    """The side of a machine: louvres, an access panel, two gauges and a warning plate."""
+    v = fbm(size, size, 51, 16) * 0.4 + grain(size, size, 52) * 0.2 + 0.25
+    ramp = [(40, 46, 44), (52, 60, 57), (64, 73, 69), (78, 88, 83)]
+    a = tones(np.clip(v, 0, 0.99), ramp).astype(int)
+    a[0], a[:, 0] = (20, 22, 22), (20, 22, 22)
+    a[1], a[:, 1] = (104, 112, 108), (104, 112, 108)
+    for y in range(8, 30, 4):                                     # louvres
+        a[y, 6:34] = (16, 18, 18)
+        a[y + 1, 6:34] = (96, 104, 100)
+    a[6:32, 40:60] = (34, 38, 38)                                 # access panel
+    a[6, 40:60] = a[31, 40:60] = (18, 20, 20)
+    a[18:20, 56:58] = (150, 150, 140)
+    for cx in (12, 28):                                           # gauges
+        yy, xx = np.mgrid[0:size, 0:size]
+        d = (yy - 44) ** 2 + (xx - cx) ** 2
+        a[d <= 30] = (18, 20, 20)
+        a[d <= 18] = (176, 180, 168)
+        a[43:45, cx:cx + 4] = (150, 40, 30)
+    a[38:50, 42:60] = (170, 124, 30)                              # warning plate
+    a[40:42, 44:58] = a[45:47, 44:58] = (26, 24, 20)
+    a[56:64] = (a[56:64] * 0.5).astype(int)
+    return image(np.clip(a, 0, 255))
+
+
+def light_panel(size=64):
+    """A ceiling light: two tubes behind a grille."""
+    a = np.zeros((size, size, 3), int) + (34, 36, 40)
+    for x0 in (10, 38):
+        a[4:60, x0:x0 + 16] = (232, 236, 214)
+        a[4:60, x0 + 7:x0 + 9] = (255, 255, 240)
+    for y in range(4, 60, 8):
+        a[y, 8:56] = (70, 74, 78)
+    return image(np.clip(a, 0, 255))
+
+
 def roofing(size=64):
     v = fbm(size, size, 18, 16) * 0.5 + grain(size, size, 19) * 0.5
     a = tones(v, TAR).astype(int)
@@ -279,7 +372,7 @@ def night_sky(w=1024, h=400):
 
 
 SURFACES = {
-    "CXGRASS": grass, "CXDIRT": dirt, "CXROCK": rock, "CXCONC": concrete_wall, "CXWALL": concrete_wall,
+    "CXGRASS": grass, "CXDIRT": dirt, "CXROCK": rock, "CXCONC": concrete_wall, "CXWALL": concrete_wall, "CXPANL": panel_wall, "CXMACH": machine_face, "CXLITE": light_panel, "CXSERV": service_wall, "CXTILE": tile_wall,
     "CXCONF": concrete_floor, "CXFLOOR": concrete_floor, "CXROOF": roofing, "CXCEIL": roofing,
     "CXWOOD": planks, "CXBARK": bark, "CXMETAL": tread_plate, "CXLEDGE": hazard, "CXTREES": forest_wall, "CXSKY": night_sky,
 }
